@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// RAM-only loader preflight. Stop before calling the loader.
+// RAM-only DarwinBoot input check. Never enter XNU in this diagnostic.
 #include "Internal.h"
 #include <Library/ArmSmcLib.h>
 #include <Library/TimerLib.h>
@@ -57,7 +57,11 @@ MainlineBootEntry (
 {
   STATIC UNIXNU_CONFIG Config;
   STATIC UNIXNU_UI Ui;
-  UNIXNU_LOADER_PROTOCOL *Loader;
+  UNIXNU_LOADER_PROTOCOL *Loader = NULL;
+  UNIXNU_LOADER_BOOT_REQUEST Request;
+  VOID *Seed = NULL;
+  UINTN SeedSize = 0;
+  EFI_STATUS Status = EFI_NOT_READY;
   EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *Fs;
   UINT64 *Probe = NULL;
   UINTN Stage = 0;
@@ -98,15 +102,24 @@ MainlineBootEntry (
       }
     }
   }
-  // 60..84 for early faults, 96/108/120 for the three DT failures,
-  // 132..192 for a matching payload. 204 identifies a ready DT fallback.
-  WaitSeconds = 60 + Stage * 12;
-  if ((Stage == 3) && (Probe != NULL) && (Probe[5] >= 4) && (Probe[5] <= 6)) {
-    WaitSeconds = 96 + 12 * (Probe[5] - 4);
-  } else if (Stage >= 4) {
-    WaitSeconds = 132 + 12 * (Stage - 4);
-    if ((Stage == 9) && (Probe != NULL) && (Probe[5] == 8)) {
-      WaitSeconds = 204;
+  // Call only the pinned loader. UniXNUBootEntry would set entry variables.
+  WaitSeconds = 60;
+  if ((Stage == 9) && (Probe != NULL) && (Probe[5] == 7) &&
+      (Config.Entries[Selected].Volume == Config.Volume) &&
+      (Config.Entries[Selected].Initrd != NULL) && (Config.Entries[Selected].Path != NULL)) {
+    Status = UniXNUReadFile (Config.Volume, Config.Entries[Selected].Initrd, &Seed, &SeedSize);
+    if (!EFI_ERROR (Status)) {
+      ZeroMem (&Request, sizeof (Request));
+      Request.Volume = Config.Volume;
+      Request.KernelPath = Config.Entries[Selected].Path;
+      Request.BootArgs = Config.Entries[Selected].Args;
+      Request.Ramdisk = Seed;
+      Request.RamdiskSize = SeedSize;
+      Status = Loader->Boot (Loader, &Request);
+      FreePool (Seed);
+      if ((Probe[6] >= 1) && (Probe[6] <= 7)) {
+        WaitSeconds = 60 + 20 * Probe[6];
+      }
     }
   }
   Mark (4);
@@ -119,12 +132,12 @@ MainlineBootEntry (
     }
   }
 
-  UnicodeSPrint (Line, sizeof (Line), L"RAM check %u / 9   DT %lx", (UINT32)Stage,
-                 Probe != NULL ? Probe[1] : 0ULL);
+  UnicodeSPrint (Line, sizeof (Line), L"RAM %u  DarwinBoot %u / 7", (UINT32)Stage,
+                 Probe != NULL ? (UINT32)Probe[6] : 0U);
   ShowStatus (&Ui, &Config, 0, Line);
   for (UINTN Seconds = WaitSeconds; Seconds != 0; --Seconds) {
     if ((Probe != NULL) && (Seconds % 12 >= 8)) {
-      UnicodeSPrint (Line, sizeof (Line), L"FD %lx  src %u", Probe[4], (UINT32)Probe[5]);
+      UnicodeSPrint (Line, sizeof (Line), L"Loader stop: %r", Status);
     } else if ((Probe != NULL) && (Seconds % 12 >= 4)) {
       UnicodeSPrint (Line, sizeof (Line), L"RD %lx-%lx", Probe[2], Probe[3]);
     } else {

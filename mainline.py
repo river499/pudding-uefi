@@ -97,7 +97,7 @@ replace(ram, '#define RAM_BLOCK_SIZE  512', '''#define RAM_BLOCK_SIZE  512
 
 // Private, volatile DXE status, shared only with the observation driver.
 STATIC EFI_GUID mProbeGuid = { 0x808a0964, 0x2cae, 0x4c4c, { 0x90, 0xdd, 0xe6, 0x93, 0xd2, 0xe3, 0x2b, 0xa8 } };
-STATIC UINT64 mProbe[6]; // Step, DTB, initrd start/end, source FD, transport status
+STATIC UINT64 mProbe[7]; // Step, DTB, initrd start/end, source FD, transport, DarwinBoot
 
 STATIC BOOLEAN BootRange (UINT64 Base, UINT64 Bytes)
 {
@@ -193,4 +193,47 @@ replace(ram, '  DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: initrd block device', '''  
     mProbe[0] = 5;
   }
   DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: initrd block device''')
-print('pudding mainline: bounded FAT discovery and loader preflight')
+# Read-only DarwinBoot preflight. Leave boot services and the original memory
+# layout intact even on successful parsing. The normal cleanup path frees all inputs.
+darwin = mu / 'UniXNU-darwinboot/DarwinBootPkg/Driver/DarwinBoot.c'
+replace(darwin, '  (VOID)This;', '''  STATIC EFI_GUID ProbeGuid = { 0x808a0964, 0x2cae, 0x4c4c, { 0x90, 0xdd, 0xe6, 0x93, 0xd2, 0xe3, 0x2b, 0xa8 } };
+  UINT64 *Probe = NULL;
+  if (EFI_ERROR (gBS->LocateProtocol (&ProbeGuid, NULL, (VOID **)&Probe)) || (Probe == NULL)) {
+    return EFI_NOT_READY;
+  }
+  Probe[6] = 1;
+  (VOID)This;''')
+replace(darwin, '  ZeroMem (CommandLine, sizeof (CommandLine));', '''  if ((Request->RamdiskSize != 1155216) || (Request->Ramdisk == NULL) ||
+      (CalculateCrc32 ((VOID *)Request->Ramdisk, Request->RamdiskSize) != 0xB96D2613U)) {
+    return EFI_COMPROMISED_DATA;
+  }
+  Probe[6] = 2;
+  ZeroMem (CommandLine, sizeof (CommandLine));''')
+replace(darwin, '  Status = ParseKernel (Image, ImageSize, &Kernel);', '''  if ((ImageSize != 93700096) || (CalculateCrc32 (Image, ImageSize) != 0x6D60CCB6U)) {
+    Status = EFI_COMPROMISED_DATA;
+    goto Fail;
+  }
+  Probe[6] = 3;
+  Status = ParseKernel (Image, ImageSize, &Kernel);''')
+replace(darwin, '  Length = StrSize (Request->KernelPath);', '''  Probe[6] = 4;
+  Length = StrSize (Request->KernelPath);''')
+replace(darwin, '  if (KeepPacked && (!RamdiskPacked', '''  if ((TreeSize != 14568) || (CalculateCrc32 (Tree, TreeSize) != 0xDE92E3E7U)) {
+    Status = EFI_COMPROMISED_DATA;
+    goto Fail;
+  }
+  Probe[6] = 5;
+  if (KeepPacked && (!RamdiskPacked''')
+replace(darwin, '  Status = ReadBootVideo (Video);', '''  if ((TrustCaches == NULL) || (TrustCacheSize != 91753) ||
+      (CalculateCrc32 (TrustCaches, TrustCacheSize) != 0x4DA78890U)) {
+    Status = EFI_COMPROMISED_DATA;
+    goto Fail;
+  }
+  Probe[6] = 6;
+  Status = ReadBootVideo (Video);''')
+replace(darwin, '  RamdiskBytes = ALIGN_VALUE (KeepPacked ?', '''  if ((Video[0] == 0xFC800000ULL) && (WindowSize == 0x130000000ULL)) {
+    Probe[6] = 7;
+  }
+  Status = EFI_ABORTED;
+  goto Fail;
+  RamdiskBytes = ALIGN_VALUE (KeepPacked ?''')
+print('pudding mainline: verify DarwinBoot inputs, always stop before allocation')
