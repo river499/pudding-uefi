@@ -7,6 +7,8 @@ on:
       - 'Platforms/**'
       - 'Resources/**'
       - 'validate_memory_map.py'
+      - 'diagnostic.py'
+      - 'MenuPreview.*'
       - '.github/workflows/build.yml'
 
 jobs:
@@ -78,7 +80,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: pudding-unixnu-menu-diagnostic
+          name: pudding-unixnu-menu-autoreset-20s
           path: |
             Mu-Silicium/Build/**/FV/*.fd
             Mu-Silicium/Build/**/FV/FVMAIN.Fv.txt
