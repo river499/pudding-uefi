@@ -110,3 +110,11 @@
   INF Binaries/aston/QcomPkg/Drivers/PILDxe/PILDxe.inf
   INF Binaries/aston/QcomPkg/Drivers/PILProxyDxe/PILProxyDxe.inf
   INF Binaries/aston/QcomPkg/Drivers/SPSSDxe/SPSSDxe.inf
+
+  #
+  # UniXNU and the XNU loader
+  #
+  INF UniXNUPkg/Application/UniXNU/UniXNU.inf
+  INF UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf
+  INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
+  INF DarwinBootPkg/Driver/DarwinBoot.inf
