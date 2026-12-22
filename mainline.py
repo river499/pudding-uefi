@@ -124,7 +124,7 @@ STATIC UINT64 FindPuddingFat (UINT64 Start, UINT64 End)
         (ReadUnaligned32 ((CONST UINT32 *)(P + 32)) == PUDDING_FAT_BYTES / RAM_BLOCK_SIZE) &&
         (CompareMem (P + 71, "PUDDINGESP FAT32   ", 19) == 0) && (P[510] == 0x55) && (P[511] == 0xAA)) {
       // RuntimeDxe is excluded. Use BaseLib, not the uninstalled boot service.
-      if (CalculateCrc32 ((VOID *)P, PUDDING_FAT_BYTES) == 0x448B73B3U) {
+      if (CalculateCrc32 ((VOID *)P, PUDDING_FAT_BYTES) == 0x6125DC1FU) {
         return (UINTN)P;
       }
       return 0;
@@ -223,8 +223,8 @@ replace(darwin, '  if (KeepPacked && (!RamdiskPacked', '''  if ((TreeSize != 145
   }
   Probe[6] = 5;
   if (KeepPacked && (!RamdiskPacked''')
-replace(darwin, '  Status = ReadBootVideo (Video);', '''  if ((TrustCaches == NULL) || (TrustCacheSize != 91753) ||
-      (CalculateCrc32 (TrustCaches, TrustCacheSize) != 0x4DA78890U)) {
+replace(darwin, '  Status = ReadBootVideo (Video);', '''  if ((TrustCaches == NULL) || (TrustCacheSize != 91736) ||
+      (CalculateCrc32 (TrustCaches, TrustCacheSize) != 0x8048A233U)) {
     Status = EFI_COMPROMISED_DATA;
     goto Fail;
   }
