@@ -48,6 +48,7 @@ MainlineBootEntry (
   UINTN Selected = (UINTN)-1;
   UINTN Index;
   CHAR16 Line[96];
+  UINTN WaitSeconds = 6;
 
   UniXNULogInit ();
   UniXNUConnectAll ();
@@ -59,6 +60,9 @@ MainlineBootEntry (
       break;
     }
   }
+  if (Config.Volume != NULL) {
+    WaitSeconds = 14;
+  }
 
   UniXNUUiInit (&Config, &Ui);
   if ((Ui.Mode == UniXNUUiGraphics) && (Config.EntryCount != 0)) {
@@ -69,8 +73,9 @@ MainlineBootEntry (
   }
 
   if (Selected == (UINTN)-1) {
-    ShowStatus (&Ui, &Config, 0, L"No XNU entry found. Reset soon.");
-    for (UINTN Seconds = 20; Seconds != 0; --Seconds) {
+    ShowStatus (&Ui, &Config, 0,
+                Config.Volume != NULL ? L"Payload loaded. No XNU entry." : L"No payload volume. Reset soon.");
+    for (UINTN Seconds = WaitSeconds; Seconds != 0; --Seconds) {
       UnicodeSPrint (Line, sizeof (Line), L"Reset in %02u s", (UINT32)Seconds);
       ShowStatus (&Ui, &Config, 1, Line);
       MicroSecondDelay (1000000);
@@ -86,7 +91,7 @@ MainlineBootEntry (
 
   UnicodeSPrint (Line, sizeof (Line), L"XNU returned: %r", Status);
   ShowStatus (&Ui, &Config, 0, Line);
-  for (UINTN Seconds = 20; Seconds != 0; --Seconds) {
+  for (UINTN Seconds = 22; Seconds != 0; --Seconds) {
     UnicodeSPrint (Line, sizeof (Line), L"Reset in %02u s", (UINT32)Seconds);
     ShowStatus (&Ui, &Config, 1, Line);
     MicroSecondDelay (1000000);
