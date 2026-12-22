@@ -13,9 +13,6 @@ def replace(path, old, new):
 
 
 modules = '''  INF MdeModulePkg/Universal/PCD/Dxe/Pcd.inf
-  INF ArmPkg/Drivers/CpuDxe/CpuDxe.inf
-  INF ArmPkg/Drivers/ArmGicDxe/ArmGicDxe.inf
-  INF ArmPkg/Drivers/TimerDxe/TimerDxe.inf
   INF MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
   INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
   INF MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf
@@ -34,9 +31,6 @@ replace(fdf, source[source.index('  !include Include/APRIORI.inc'):source.index(
 
 dsc = pkg / 'pudding.dsc'
 replace(dsc, dsc.read_text()[dsc.read_text().index('[Components]'):], '''[Components]
-  ArmPkg/Drivers/CpuDxe/CpuDxe.inf
-  ArmPkg/Drivers/ArmGicDxe/ArmGicDxe.inf
-  ArmPkg/Drivers/TimerDxe/TimerDxe.inf
   MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
   UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
   MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf
