@@ -98,7 +98,17 @@ MainlineBootEntry (
       }
     }
   }
-  WaitSeconds = 60 + Stage * 15;
+  // 60..84 for early faults, 96/108/120 for the three DT failures,
+  // 132..192 for a matching payload. 204 identifies a ready DT fallback.
+  WaitSeconds = 60 + Stage * 12;
+  if ((Stage == 3) && (Probe != NULL) && (Probe[5] >= 4) && (Probe[5] <= 6)) {
+    WaitSeconds = 96 + 12 * (Probe[5] - 4);
+  } else if (Stage >= 4) {
+    WaitSeconds = 132 + 12 * (Stage - 4);
+    if ((Stage == 9) && (Probe != NULL) && (Probe[5] == 8)) {
+      WaitSeconds = 204;
+    }
+  }
   Mark (4);
 
   UniXNUUiInit (&Config, &Ui);
@@ -113,7 +123,9 @@ MainlineBootEntry (
                  Probe != NULL ? Probe[1] : 0ULL);
   ShowStatus (&Ui, &Config, 0, Line);
   for (UINTN Seconds = WaitSeconds; Seconds != 0; --Seconds) {
-    if ((Probe != NULL) && (Seconds % 8 >= 4)) {
+    if ((Probe != NULL) && (Seconds % 12 >= 8)) {
+      UnicodeSPrint (Line, sizeof (Line), L"FD %lx  src %u", Probe[4], (UINT32)Probe[5]);
+    } else if ((Probe != NULL) && (Seconds % 12 >= 4)) {
       UnicodeSPrint (Line, sizeof (Line), L"RD %lx-%lx", Probe[2], Probe[3]);
     } else {
       UnicodeSPrint (Line, sizeof (Line), L"Reset in %u s", (UINT32)Seconds);

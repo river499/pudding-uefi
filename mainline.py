@@ -56,14 +56,15 @@ STATIC CONST EFI_GUID mPuddingEntryArgHobGuid = {
   0xDAEE82E6, 0x8090, 0x4E72, { 0xBF, 0xB9, 0x78, 0xC1, 0x3C, 0xD4, 0xE3, 0x59 }
 };
 ''')
-replace(sec, 'SecEntry (VOID)', 'SecEntry (UINT64 Dtb)')
-replace(sec, 'SecMain (VOID)', 'SecMain (UINT64 Dtb)')
-replace(sec, '  SecMain ();', '  SecMain (Dtb);')
+replace(sec, 'SecEntry (VOID)', 'SecEntry (UINT64 Dtb, UINT64 SourceFd)')
+replace(sec, 'SecMain (VOID)', 'SecMain (UINT64 Dtb, UINT64 SourceFd)')
+replace(sec, '  SecMain ();', '  SecMain (Dtb, SourceFd);')
 replace(sec, '  // Build CPU HOB\n', '''  // The consumer checks the full range before dereferencing Dtb.
   {
-    UINT64 *HobDtb = BuildGuidHob (&mPuddingEntryArgHobGuid, sizeof (Dtb));
+    UINT64 *HobDtb = BuildGuidHob (&mPuddingEntryArgHobGuid, 2 * sizeof (UINT64));
     if (HobDtb != NULL) {
-      *HobDtb = Dtb;
+      HobDtb[0] = Dtb;
+      HobDtb[1] = SourceFd;
     }
   }
 
@@ -73,11 +74,13 @@ entry = mu / 'Silicon/Silicium/SiliciumPkg/Sec/AArch64/ModuleEntryPoint.S'
 replace(entry, 'ASM_FUNC (_ModuleEntryPoint)\n  // Do Platform Specific Initialization\n', '''ASM_FUNC (_ModuleEntryPoint)
   // Preserve the DTB pointer supplied by BootShim before x0 is scratch.
   mov   x19, x0
+  // The pinned 160-byte shim leaves its ADR x1, +160 intact.
+  mov   x20, x1
 
   // Do Platform Specific Initialization
 ''')
 replace(entry, '  ldr   x0, =ASM_PFX (SecEntry)', '  ldr   x16, =ASM_PFX (SecEntry)')
-replace(entry, '  blr   x0', '  mov   x0, x19\n  blr   x16')
+replace(entry, '  blr   x0', '  mov   x1, x20\n  mov   x0, x19\n  blr   x16')
 
 # The measured DRAM bank ends at XBL_RAMDUMP. Exclude the FD, never give
 # incoming boot data to the page allocator, and validate the resulting map.
@@ -94,7 +97,7 @@ replace(ram, '#define RAM_BLOCK_SIZE  512', '''#define RAM_BLOCK_SIZE  512
 
 // Private, volatile DXE status, shared only with the observation driver.
 STATIC EFI_GUID mProbeGuid = { 0x808a0964, 0x2cae, 0x4c4c, { 0x90, 0xdd, 0xe6, 0x93, 0xd2, 0xe3, 0x2b, 0xa8 } };
-STATIC UINT64 mProbe[4]; // Last completed step, DTB, initrd start, initrd end
+STATIC UINT64 mProbe[6]; // Step, DTB, initrd start/end, source FD, transport status
 
 STATIC BOOLEAN BootRange (UINT64 Base, UINT64 Bytes)
 {
@@ -120,15 +123,45 @@ STATIC UINT64 FindPuddingFat (UINT64 Start, UINT64 End)
         (ReadUnaligned16 ((CONST UINT16 *)(P + 11)) == RAM_BLOCK_SIZE) && (P[13] == 2) &&
         (ReadUnaligned32 ((CONST UINT32 *)(P + 32)) == PUDDING_FAT_BYTES / RAM_BLOCK_SIZE) &&
         (CompareMem (P + 71, "PUDDINGESP FAT32   ", 19) == 0) && (P[510] == 0x55) && (P[511] == 0xAA)) {
-      return (UINTN)P;
+      UINT32 Crc;
+      if (!EFI_ERROR (gBS->CalculateCrc32 ((VOID *)P, PUDDING_FAT_BYTES, &Crc)) &&
+          (Crc == 0x448B73B3U)) {
+        return (UINTN)P;
+      }
+      return 0;
     }
     Start = (UINTN)P + 1;
   }
   return 0;
 }''')
 replace(ram, '  Hob = GetFirstGuidHob (&mEntryArgHobGuid);', '''  EFI_HANDLE ProbeHandle = NULL;
+  UINT64 SourceFd;
   gBS->InstallProtocolInterface (&ProbeHandle, &mProbeGuid, EFI_NATIVE_INTERFACE, mProbe);
   Hob = GetFirstGuidHob (&mEntryArgHobGuid);''')
+replace(ram, '  Dtb = ReadUnaligned64 ((CONST UINT64 *)GET_GUID_HOB_DATA (Hob));', '''  if (GET_GUID_HOB_DATA_SIZE (Hob) < 2 * sizeof (UINT64)) {
+    return EFI_SUCCESS;
+  }
+  Dtb = ReadUnaligned64 ((CONST UINT64 *)GET_GUID_HOB_DATA (Hob));
+  SourceFd = ReadUnaligned64 ((CONST UINT64 *)GET_GUID_HOB_DATA (Hob) + 1);
+  mProbe[4] = SourceFd;
+  mProbe[1] = Dtb;
+  mProbe[5] = 1;
+  if ((SourceFd >= 160) && (((SourceFd - 160) & 0xFFF) == 0) &&
+      BootRange (SourceFd - 160, 160 + 0x300000 + PUDDING_FAT_BYTES)) {
+    CONST UINT8 *Header = (CONST UINT8 *)(UINTN)(SourceFd - 160);
+    mProbe[5] = 2;
+    if ((ReadUnaligned64 ((CONST UINT64 *)(Header + 16)) == 160 + 0x300000 + PUDDING_FAT_BYTES) &&
+        (ReadUnaligned32 ((CONST UINT32 *)(Header + 56)) == 0x644D5241) &&
+        (CompareMem (Header + 160 + 40, "_FVH", 4) == 0)) {
+      mProbe[5] = 3;
+      mProbe[2] = SourceFd + 0x300000;
+      mProbe[3] = mProbe[2] + PUDDING_FAT_BYTES;
+      PublishInitrd (NULL);
+      if (mProbe[0] >= 4) {
+        return EFI_SUCCESS;
+      }
+    }
+  }''')
 replace(ram, '  if ((Dtb == 0) || ((Dtb & 3) != 0) || (FdtCheckHeader ((VOID *)(UINTN)Dtb) != 0)) {', '''  mProbe[0] = 1;
   mProbe[1] = Dtb;
   if (((Dtb & 7) != 0) || !BootRange (Dtb, 40) ||
@@ -137,12 +170,24 @@ replace(ram, '  if ((Dtb == 0) || ((Dtb & 3) != 0) || (FdtCheckHeader ((VOID *)(
       (FdtCheckHeader ((VOID *)(UINTN)Dtb) != 0)) {''')
 replace(ram, '  PublishInitrd ((VOID *)(UINTN)Dtb);', '''  mProbe[0] = 2;
   PublishInitrd ((VOID *)(UINTN)Dtb);''')
-replace(ram, '  if (End <= Start) {', '''  mProbe[0] = 3;
+replace(ram, '  Chosen = FdtPathOffset (Fdt, "/chosen");', '''  if (Fdt == NULL) {
+    Start = mProbe[2];
+    End = mProbe[3];
+    goto ValidateFat;
+  }
+  Chosen = FdtPathOffset (Fdt, "/chosen");''')
+replace(ram, '  if (End <= Start) {', '''ValidateFat:
+  mProbe[0] = 3;
   mProbe[2] = Start;
   mProbe[3] = End;
+  if (Fdt != NULL) {
+    mProbe[5] = ((End <= Start) || (End - Start < PUDDING_FAT_BYTES)) ? 4 :
+                (!BootRange (Start, End - Start) ? 5 : 6);
+  }
   Start = FindPuddingFat (Start, End);
   if (Start == 0) {''')
 replace(ram, '  mRamBase = (UINT8 *)(UINTN)Start;', '''  mProbe[0] = 4;
+  mProbe[5] = (Fdt == NULL) ? 7 : 8;
   End = Start + PUDDING_FAT_BYTES;
   mRamBase = (UINT8 *)(UINTN)Start;''')
 replace(ram, '  DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: initrd block device', '''  if (!EFI_ERROR (Status)) {
