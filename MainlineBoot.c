@@ -1,8 +1,21 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Minimal RAM-only mainline handoff. No variables, no BDS, no storage writes.
+// RAM-only loader preflight. Stop before calling the loader.
 #include "Internal.h"
 #include <Library/ArmSmcLib.h>
 #include <Library/TimerLib.h>
+
+STATIC EFI_GUID mProbeGuid = { 0x808a0964, 0x2cae, 0x4c4c, { 0x90, 0xdd, 0xe6, 0x93, 0xd2, 0xe3, 0x2b, 0xa8 } };
+
+STATIC VOID Mark (UINTN Step)
+{
+  EFI_GRAPHICS_OUTPUT_PROTOCOL *Gop;
+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL Pixel = { 0xE0, 0xB0, 0x20, 0 };
+  if (!EFI_ERROR (gBS->LocateProtocol (&gEfiGraphicsOutputProtocolGuid, NULL, (VOID **)&Gop)) &&
+      (Gop->Mode != NULL) && (Gop->Mode->Info != NULL) &&
+      (Gop->Mode->Info->HorizontalResolution >= 640) && (Gop->Mode->Info->VerticalResolution >= 320)) {
+    Gop->Blt (Gop, &Pixel, EfiBltVideoFill, 0, 0, 80 + 120 * Step, 240, 96, 64, 0);
+  }
+}
 
 STATIC
 VOID
@@ -44,15 +57,29 @@ MainlineBootEntry (
 {
   STATIC UNIXNU_CONFIG Config;
   STATIC UNIXNU_UI Ui;
-  EFI_STATUS Status;
+  UNIXNU_LOADER_PROTOCOL *Loader;
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *Fs;
+  UINT64 *Probe = NULL;
+  UINTN Stage = 0;
   UINTN Selected = (UINTN)-1;
   UINTN Index;
   CHAR16 Line[96];
-  UINTN WaitSeconds = 60;
+  UINTN WaitSeconds;
 
+  Mark (0);
+  if (!EFI_ERROR (gBS->LocateProtocol (&mProbeGuid, NULL, (VOID **)&Probe)) &&
+      (Probe != NULL) && (Probe[0] <= 5)) {
+    Stage = (UINTN)Probe[0];
+  }
   UniXNULogInit ();
+  Mark (1);
   UniXNUConnectAll ();
+  Mark (2);
+  if ((Stage == 5) && !EFI_ERROR (gBS->LocateProtocol (&gEfiSimpleFileSystemProtocolGuid, NULL, (VOID **)&Fs))) {
+    Stage = 6;
+  }
   UniXNUConfigLoad (ImageHandle, &Config);
+  Mark (3);
 
   for (Index = 0; Index < Config.EntryCount; Index++) {
     if (Config.Entries[Index].Type == UniXNUEntryXnu) {
@@ -60,9 +87,19 @@ MainlineBootEntry (
       break;
     }
   }
-  if (Config.Volume != NULL) {
-    WaitSeconds = 100;
+  if ((Stage == 6) && (Config.Volume != NULL) && (Config.Error[0] == 0)) {
+    Stage = 7;
+    if (Selected != (UINTN)-1) {
+      Stage = 8;
+      if (!EFI_ERROR (gBS->LocateProtocol (&gUniXNULoaderProtocolGuid, NULL, (VOID **)&Loader)) &&
+          (Loader->Boot != NULL) && ((Loader->Revision == UNIXNU_LOADER_REVISION_1) ||
+                                    (Loader->Revision == UNIXNU_LOADER_REVISION))) {
+        Stage = 9;
+      }
+    }
   }
+  WaitSeconds = 60 + Stage * 15;
+  Mark (4);
 
   UniXNUUiInit (&Config, &Ui);
   if ((Ui.Mode == UniXNUUiGraphics) && (Config.EntryCount != 0)) {
@@ -72,27 +109,15 @@ MainlineBootEntry (
     }
   }
 
-  if (Selected == (UINTN)-1) {
-    ShowStatus (&Ui, &Config, 0,
-                Config.Volume != NULL ? L"Payload loaded. No XNU entry." : L"No payload volume. Reset soon.");
-    for (UINTN Seconds = WaitSeconds; Seconds != 0; --Seconds) {
-      UnicodeSPrint (Line, sizeof (Line), L"Reset in %02u s", (UINT32)Seconds);
-      ShowStatus (&Ui, &Config, 1, Line);
-      MicroSecondDelay (1000000);
+  UnicodeSPrint (Line, sizeof (Line), L"RAM check %u / 9   DT %lx", (UINT32)Stage,
+                 Probe != NULL ? Probe[1] : 0ULL);
+  ShowStatus (&Ui, &Config, 0, Line);
+  for (UINTN Seconds = WaitSeconds; Seconds != 0; --Seconds) {
+    if ((Probe != NULL) && (Seconds % 8 >= 4)) {
+      UnicodeSPrint (Line, sizeof (Line), L"RD %lx-%lx", Probe[2], Probe[3]);
+    } else {
+      UnicodeSPrint (Line, sizeof (Line), L"Reset in %u s", (UINT32)Seconds);
     }
-    MainlineReset ();
-  }
-
-  UnicodeSPrint (Line, sizeof (Line), L"Starting %s", Config.Entries[Selected].Title);
-  ShowStatus (&Ui, &Config, 0, Line);
-  ShowStatus (&Ui, &Config, 1, L"DarwinBoot / XNU handoff");
-
-  Status = UniXNUBootEntry (ImageHandle, &Config, &Config.Entries[Selected]);
-
-  UnicodeSPrint (Line, sizeof (Line), L"XNU returned: %r", Status);
-  ShowStatus (&Ui, &Config, 0, Line);
-  for (UINTN Seconds = 140; Seconds != 0; --Seconds) {
-    UnicodeSPrint (Line, sizeof (Line), L"Reset in %02u s", (UINT32)Seconds);
     ShowStatus (&Ui, &Config, 1, Line);
     MicroSecondDelay (1000000);
   }

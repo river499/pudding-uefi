@@ -23,6 +23,8 @@
 
 [Protocols]
   gEfiGraphicsOutputProtocolGuid
+  gEfiSimpleFileSystemProtocolGuid
+  gUniXNULoaderProtocolGuid
 
 [Depex]
   gEfiGraphicsOutputProtocolGuid
