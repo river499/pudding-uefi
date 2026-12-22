@@ -34,3 +34,5 @@ header_version = 4
 pagesize = 4096
 os_version = "16.0.0"
 os_patch_level = "2026-06"
+ramdisk_compression = "uefi-chunks"
+embed_ramdisk_in_kernel = true
