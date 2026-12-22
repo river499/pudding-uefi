@@ -123,9 +123,8 @@ STATIC UINT64 FindPuddingFat (UINT64 Start, UINT64 End)
         (ReadUnaligned16 ((CONST UINT16 *)(P + 11)) == RAM_BLOCK_SIZE) && (P[13] == 2) &&
         (ReadUnaligned32 ((CONST UINT32 *)(P + 32)) == PUDDING_FAT_BYTES / RAM_BLOCK_SIZE) &&
         (CompareMem (P + 71, "PUDDINGESP FAT32   ", 19) == 0) && (P[510] == 0x55) && (P[511] == 0xAA)) {
-      UINT32 Crc;
-      if (!EFI_ERROR (gBS->CalculateCrc32 ((VOID *)P, PUDDING_FAT_BYTES, &Crc)) &&
-          (Crc == 0x448B73B3U)) {
+      // RuntimeDxe is excluded. Use BaseLib, not the uninstalled boot service.
+      if (CalculateCrc32 ((VOID *)P, PUDDING_FAT_BYTES) == 0x448B73B3U) {
         return (UINTN)P;
       }
       return 0;
