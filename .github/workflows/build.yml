@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: validate pudding memory map
-        run: python3 validate_memory_map.py Platforms/Xiaomi/puddingPkg/Library/MemoryMapLib/MemoryMapLib.c --fd-base 0xA7100000 --fd-size 0x300000
+        run: python3 validate_memory_map.py Platforms/Xiaomi/puddingPkg/Library/MemoryMapLib/MemoryMapLib.c --fd-base 0xC6900000 --fd-size 0x300000
 
       - name: deps
         run: |
@@ -43,6 +43,16 @@ jobs:
           cp Resources/DTBs/pudding.dtb Mu-Silicium/Resources/DTBs/pudding.dtb
           ls Mu-Silicium/Platforms/Xiaomi/puddingPkg
           sha256sum Mu-Silicium/Resources/DTBs/pudding.dtb
+
+      - name: clone UniXNU packages (menu, XNU loader, ramdisk)
+        run: |
+          git clone --filter=blob:none https://github.com/UniXNU/UniXNU.git UniXNU
+          git -C UniXNU checkout 7b1237932be1c66c85b39ddb702e1473deb1cc3b
+          git -C UniXNU submodule update --init --depth 1 drivers/DarwinBoot
+          mkdir -p Mu-Silicium/UniXNU-package Mu-Silicium/UniXNU-darwinboot
+          cp -r UniXNU/package/UniXNUPkg Mu-Silicium/UniXNU-package/
+          cp -r UniXNU/drivers/DarwinBoot/DarwinBootPkg Mu-Silicium/UniXNU-darwinboot/
+          ls Mu-Silicium/UniXNU-package/UniXNUPkg Mu-Silicium/UniXNU-darwinboot/DarwinBootPkg
 
       - name: nasm shim and venv
         run: |
