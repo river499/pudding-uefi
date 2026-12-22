@@ -48,9 +48,14 @@ jobs:
           ls Mu-Silicium/Platforms/Xiaomi/puddingPkg
           sha256sum Mu-Silicium/Resources/DTBs/pudding.dtb
 
-      - name: prepare isolated SEC and GOP test
+      - name: prepare read-only UniXNU menu diagnostic
         run: |
           mkdir -p Mu-Silicium/UniXNU-package Mu-Silicium/UniXNU-darwinboot
+          git init UniXNU
+          git -C UniXNU fetch --depth 1 https://github.com/UniXNU/UniXNU.git 7b1237932be1c66c85b39ddb702e1473deb1cc3b
+          git -C UniXNU checkout --detach FETCH_HEAD
+          cp -r UniXNU/package/UniXNUPkg Mu-Silicium/UniXNU-package/
+          cp MenuPreview.* Mu-Silicium/UniXNU-package/UniXNUPkg/Library/UniXNULib/
           python3 diagnostic.py
 
       - name: nasm shim and venv
@@ -73,7 +78,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: pudding-sec-gop-diagnostic
+          name: pudding-unixnu-menu-diagnostic
           path: |
             Mu-Silicium/Build/**/FV/*.fd
             Mu-Silicium/Build/**/FV/FVMAIN.Fv.txt

@@ -1,0 +1,25 @@
+[Defines]
+  INF_VERSION = 0x00010019
+  BASE_NAME = PuddingMenuPreview
+  FILE_GUID = 0B552DD2-1E92-462B-907B-9D99A1905782
+  MODULE_TYPE = DXE_DRIVER
+  VERSION_STRING = 0.1
+  ENTRY_POINT = MenuPreviewEntry
+
+[Sources]
+  MenuPreview.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  UniXNUPkg/UniXNUPkg.dec
+
+[LibraryClasses]
+  UefiDriverEntryPoint
+  UniXNULib
+  PrintLib
+
+[Protocols]
+  gEfiGraphicsOutputProtocolGuid
+
+[Depex]
+  gEfiGraphicsOutputProtocolGuid

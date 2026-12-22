@@ -1,4 +1,4 @@
-"""Build-only overlay for the pudding SEC -> GOP test on Mu 08e225d."""
+"""Build-only overlay for the pudding SEC -> GOP -> UniXNU renderer test."""
 from pathlib import Path
 
 mu = Path('Mu-Silicium')
@@ -11,17 +11,22 @@ def replace(path, old, new):
         raise ValueError(f'{path}: expected unique anchor {old!r}')
     path.write_text(s.replace(old, new))
 
-# Limit the FV to the DXE core, PCD services and SimpleFb. No block I/O,
-# variable store, vendor initialization, boot manager or operating system.
+# Limit the FV to DXE core, PCD, SimpleFb and the read-only menu driver.
 fdf = pkg / 'pudding.fdf'
 source = fdf.read_text()
 modules = '''  INF MdeModulePkg/Universal/PCD/Dxe/Pcd.inf
   INF SiliciumPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
+  INF UniXNUPkg/Library/UniXNULib/MenuPreview.inf
 '''
 replace(fdf, source[source.index('  !include Include/APRIORI.inc'):source.index('[FV.FVMAIN_COMPACT]')],
         '  APRIORI DXE {\n' + modules + '  }\n  INF MdeModulePkg/Core/Dxe/DxeMain.inf\n' + modules + '\n')
 dsc = pkg / 'pudding.dsc'
-replace(dsc, dsc.read_text()[dsc.read_text().index('[Components]'):], '')
+replace(dsc, dsc.read_text()[dsc.read_text().index('[Components]'):], '''[Components]
+  UniXNUPkg/Library/UniXNULib/MenuPreview.inf
+
+[LibraryClasses]
+  UniXNULib|UniXNUPkg/Library/UniXNULib/UniXNULib.inf
+''')
 
 # Eight 16-row white stripes separated by black gaps, within the first MiB.
 # Use scalar stores: SEC may still be running with the MMU disabled.
@@ -51,7 +56,7 @@ for i, (path, point) in enumerate([
     replace(path, point, stripe(i) + point)
 
 # A green band requires successful GOP registration and VideoFill. On failure
-# leave the last white stripe visible. Wait for the manual power-key restart.
+# leave the last white stripe visible. The preview runs after SimpleFb.
 replace(fb, '  return EFI_SUCCESS;\n\ncleanup:', '''  if (!EFI_ERROR (Status)) {
     EFI_GRAPHICS_OUTPUT_BLT_PIXEL Green = { 0, 255, 0, 255 };
     Status = mFrameBuffer.Blt (&mFrameBuffer, &Green, EfiBltVideoFill, 0, 0, 0, 240, 1220, 180, 0);
@@ -59,9 +64,7 @@ replace(fb, '  return EFI_SUCCESS;\n\ncleanup:', '''  if (!EFI_ERROR (Status)) {
       __asm__ __volatile__ ("dsb sy" ::: "memory");
     }
   }
-  for (;;) {
-    __asm__ __volatile__ ("wfe");
-  }
+  return Status;
 
 cleanup:''')
-print('pudding SEC/GOP diagnostic only: 8 stripes, then green VideoFill')
+print('pudding menu diagnostic: SEC -> SimpleFb -> UniXNU renderer')
