@@ -40,7 +40,9 @@ class CommonPlatform ():
         "Silicium-ACPI",
         "Silicium-ACPI/Platforms/OnePlus",
         "Silicium-ACPI/Platforms/Xiaomi",
-        "Silicium-ACPI/Silicon/Qualcomm"
+        "Silicium-ACPI/Silicon/Qualcomm",
+        "UniXNU-package",
+        "UniXNU-darwinboot"
     )
 
 # ####################################################################################### #
