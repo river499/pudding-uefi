@@ -48,7 +48,7 @@ MainlineBootEntry (
   UINTN Selected = (UINTN)-1;
   UINTN Index;
   CHAR16 Line[96];
-  UINTN WaitSeconds = 6;
+  UINTN WaitSeconds = 60;
 
   UniXNULogInit ();
   UniXNUConnectAll ();
@@ -61,7 +61,7 @@ MainlineBootEntry (
     }
   }
   if (Config.Volume != NULL) {
-    WaitSeconds = 14;
+    WaitSeconds = 100;
   }
 
   UniXNUUiInit (&Config, &Ui);
@@ -91,7 +91,7 @@ MainlineBootEntry (
 
   UnicodeSPrint (Line, sizeof (Line), L"XNU returned: %r", Status);
   ShowStatus (&Ui, &Config, 0, Line);
-  for (UINTN Seconds = 22; Seconds != 0; --Seconds) {
+  for (UINTN Seconds = 140; Seconds != 0; --Seconds) {
     UnicodeSPrint (Line, sizeof (Line), L"Reset in %02u s", (UINT32)Seconds);
     ShowStatus (&Ui, &Config, 1, Line);
     MicroSecondDelay (1000000);
