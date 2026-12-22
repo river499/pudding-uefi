@@ -80,7 +80,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: pudding-unixnu-menu-autoreset-20s
+          name: pudding-unixnu-timer-irq-v4
           path: |
             Mu-Silicium/Build/**/FV/*.fd
             Mu-Silicium/Build/**/FV/FVMAIN.Fv.txt

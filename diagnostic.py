@@ -15,6 +15,9 @@ def replace(path, old, new):
 fdf = pkg / 'pudding.fdf'
 source = fdf.read_text()
 modules = '''  INF MdeModulePkg/Universal/PCD/Dxe/Pcd.inf
+  INF ArmPkg/Drivers/CpuDxe/CpuDxe.inf
+  INF ArmPkg/Drivers/ArmGicDxe/ArmGicDxe.inf
+  INF ArmPkg/Drivers/TimerDxe/TimerDxe.inf
   INF SiliciumPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
   INF UniXNUPkg/Library/UniXNULib/MenuPreview.inf
 '''
@@ -22,6 +25,9 @@ replace(fdf, source[source.index('  !include Include/APRIORI.inc'):source.index(
         '  APRIORI DXE {\n' + modules + '  }\n  INF MdeModulePkg/Core/Dxe/DxeMain.inf\n' + modules + '\n')
 dsc = pkg / 'pudding.dsc'
 replace(dsc, dsc.read_text()[dsc.read_text().index('[Components]'):], '''[Components]
+  ArmPkg/Drivers/CpuDxe/CpuDxe.inf
+  ArmPkg/Drivers/ArmGicDxe/ArmGicDxe.inf
+  ArmPkg/Drivers/TimerDxe/TimerDxe.inf
   UniXNUPkg/Library/UniXNULib/MenuPreview.inf
 
 [LibraryClasses]

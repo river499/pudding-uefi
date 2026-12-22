@@ -22,6 +22,7 @@
 
 [Protocols]
   gEfiGraphicsOutputProtocolGuid
+  gEfiTimerArchProtocolGuid
 
 [Depex]
-  gEfiGraphicsOutputProtocolGuid
+  gEfiGraphicsOutputProtocolGuid AND gEfiTimerArchProtocolGuid
