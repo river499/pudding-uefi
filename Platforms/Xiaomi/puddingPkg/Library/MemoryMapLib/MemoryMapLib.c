@@ -59,7 +59,7 @@ gMemoryDescriptor[] = {
 
   // UEFI/XNU-owned regions - PLACE IN FREE RAM, then validate:
   {"DXE_Heap            ", 0xA8000000, 0x08000000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN,  /* PLACE IN FREE RAM */ },
-  {"UEFI_FD             ", 0xA7100000, 0x00300000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK,  /* PLACE IN FREE RAM */ },
+  {"UEFI_FD             ", 0xC6900000, 0x00300000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK,  /* PLACE IN FREE RAM */ },
   {"UEFI_Stack          ", 0xA760D000, 0x00040000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN,  /* PLACE IN FREE RAM */ },
   {"Kernel              ", 0xB0000000, 0x10000000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN,  /* PLACE IN FREE RAM */ },
 };
