@@ -1,0 +1,28 @@
+[Defines]
+  INF_VERSION = 0x00010019
+  BASE_NAME = PuddingMainlineBoot
+  FILE_GUID = 4C9D02A1-62B9-4B7D-90E8-1D2F5C7E8A31
+  MODULE_TYPE = DXE_DRIVER
+  VERSION_STRING = 0.1
+  ENTRY_POINT = MainlineBootEntry
+
+[Sources]
+  MainlineBoot.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  UniXNUPkg/UniXNUPkg.dec
+
+[LibraryClasses]
+  ArmSmcLib
+  TimerLib
+  UefiDriverEntryPoint
+  UefiBootServicesTableLib
+  UniXNULib
+  PrintLib
+
+[Protocols]
+  gEfiGraphicsOutputProtocolGuid
+
+[Depex]
+  gEfiGraphicsOutputProtocolGuid

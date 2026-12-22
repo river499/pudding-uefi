@@ -1,0 +1,91 @@
+name: build-mainline
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'MainlineBoot.*'
+      - 'mainline.py'
+      - '.github/workflows/mainline.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - name: validate pudding memory map
+        run: python3 validate_memory_map.py Platforms/Xiaomi/puddingPkg/Library/MemoryMapLib/MemoryMapLib.c --fd-base 0xC6900000 --fd-size 0x300000
+
+      - name: deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git build-essential uuid-dev nasm acpica-tools python3 python3-venv python3-pip clang lld llvm gcc-aarch64-linux-gnu libfuse3-dev
+
+      - name: clone pinned Mu-Silicium
+        run: |
+          git init Mu-Silicium
+          git -C Mu-Silicium remote add origin https://github.com/Project-Silicium/Mu-Silicium.git
+          git -C Mu-Silicium fetch --depth 1 origin 08e225dcf92bf954fae48ac6eda3d2d572191d12
+          git -C Mu-Silicium checkout --detach FETCH_HEAD
+          git -C Mu-Silicium submodule update --init --recursive --jobs 4
+          echo "mu at $(git -C Mu-Silicium rev-parse --short HEAD)"
+
+      - name: overlay puddingPkg
+        run: |
+          cp -r Platforms/Xiaomi/puddingPkg Mu-Silicium/Platforms/Xiaomi/puddingPkg
+          cp Resources/Configs/pudding.toml Mu-Silicium/Resources/Configs/pudding.toml
+          mkdir -p Mu-Silicium/Resources/DTBs
+          cp Resources/DTBs/pudding.dtb Mu-Silicium/Resources/DTBs/pudding.dtb
+
+      - name: prepare pinned UniXNU and DarwinBoot
+        run: |
+          set -euo pipefail
+          mkdir -p Mu-Silicium/UniXNU-package Mu-Silicium/UniXNU-darwinboot
+          git init UniXNU
+          git -C UniXNU remote add origin https://github.com/UniXNU/UniXNU.git
+          git -C UniXNU fetch --depth 1 origin 7b1237932be1c66c85b39ddb702e1473deb1cc3b
+          git -C UniXNU checkout --detach FETCH_HEAD
+          cp -r UniXNU/package/UniXNUPkg Mu-Silicium/UniXNU-package/
+          cp MainlineBoot.* Mu-Silicium/UniXNU-package/UniXNUPkg/Library/UniXNULib/
+          git init DarwinBoot
+          git -C DarwinBoot remote add origin https://github.com/UniXNU/DarwinBoot.git
+          git -C DarwinBoot fetch --depth 1 origin 59fcf5d493a579d1a8a81b758a06686ff23f3910
+          git -C DarwinBoot checkout --detach FETCH_HEAD
+          cp -r DarwinBoot/DarwinBootPkg Mu-Silicium/UniXNU-darwinboot/
+          python3 mainline.py
+
+      - name: nasm shim and venv
+        run: |
+          D=Mu-Silicium/Mu_Basecore/BaseTools/Bin/mu_nasm_extdep
+          mkdir -p $D/Linux-x86-64
+          echo 'version: 20016.1.1' > $D/extdep_state.yaml
+          ln -sf /usr/bin/nasm /usr/bin/ndisasm $D/Linux-x86-64/ 2>/dev/null || true
+          python3 -m venv venv
+          venv/bin/pip install -r Mu-Silicium/pip-requirements.txt
+
+      - name: build uefi
+        run: |
+          cd Mu-Silicium
+          source ../venv/bin/activate
+          python3 build_uefi.py -d pudding -r RELEASE
+          fd=Build/puddingPkg/RELEASE_CLANGPDB/FV/SILICIUM_UEFI.fd
+          test "$(stat -c %s "$fd")" -eq $((0x300000))
+          sha256sum "$fd"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pudding-unixnu-mainline-stage0
+          path: |
+            Mu-Silicium/Build/**/FV/*.fd
+            Mu-Silicium/Build/**/FV/FVMAIN.Fv.txt
+            Mu-Silicium/Build/**/FV/FVMAIN.Fv.map
+          if-no-files-found: error
+          retention-days: 14
