@@ -1,5 +1,7 @@
 #
-# Device Status
+# pudding (Xiaomi 17, SM8850) Android boot image parameters.
+# The 21H461 bring-up confirmed header v4 with 4096-byte pages and FD base
+# 0xC6900000 (docs/BRINGUP_STATUS.md, TWRP BoardConfig).
 #
 [status]
 model_count = 2
@@ -14,7 +16,7 @@ requires_kernel_header = true
 # UEFI FD Configs
 #
 [uefi_fd]
-base = 0xA7100000
+base = 0xC6900000
 size = 0x300000
 
 #
@@ -28,8 +30,7 @@ append_dtb         = true
 # Android Boot Image Configs
 #
 [boot_image]
-# K90 Pro Max class ABL: with header v4 it loads init_boot's generic ramdisk instead of
-# the payload in this image, so the UniXNU payload needs header v0.
-header_version = 0
+header_version = 4
+pagesize = 4096
 os_version = "16.0.0"
 os_patch_level = "2026-06"
