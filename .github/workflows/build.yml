@@ -32,7 +32,11 @@ jobs:
 
       - name: clone Mu-Silicium
         run: |
-          git clone --recursive --depth 1 https://github.com/Project-Silicium/Mu-Silicium.git
+          git init Mu-Silicium
+          git -C Mu-Silicium remote add origin https://github.com/Project-Silicium/Mu-Silicium.git
+          git -C Mu-Silicium fetch --depth 1 origin 08e225dcf92bf954fae48ac6eda3d2d572191d12
+          git -C Mu-Silicium checkout --detach FETCH_HEAD
+          git -C Mu-Silicium submodule update --init --recursive --jobs 4
           echo "mu at $(git -C Mu-Silicium rev-parse --short HEAD)"
 
       - name: overlay puddingPkg
@@ -44,15 +48,10 @@ jobs:
           ls Mu-Silicium/Platforms/Xiaomi/puddingPkg
           sha256sum Mu-Silicium/Resources/DTBs/pudding.dtb
 
-      - name: clone UniXNU packages (menu, XNU loader, ramdisk)
+      - name: prepare isolated SEC and GOP test
         run: |
-          git clone --filter=blob:none https://github.com/UniXNU/UniXNU.git UniXNU
-          git -C UniXNU checkout 7b1237932be1c66c85b39ddb702e1473deb1cc3b
-          git -C UniXNU submodule update --init --depth 1 drivers/DarwinBoot
           mkdir -p Mu-Silicium/UniXNU-package Mu-Silicium/UniXNU-darwinboot
-          cp -r UniXNU/package/UniXNUPkg Mu-Silicium/UniXNU-package/
-          cp -r UniXNU/drivers/DarwinBoot/DarwinBootPkg Mu-Silicium/UniXNU-darwinboot/
-          ls Mu-Silicium/UniXNU-package/UniXNUPkg Mu-Silicium/UniXNU-darwinboot/DarwinBootPkg
+          python3 diagnostic.py
 
       - name: nasm shim and venv
         run: |
@@ -74,7 +73,10 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: uefi-pudding
-          path: Mu-Silicium/Build/**/FV/*.fd
+          name: pudding-sec-gop-diagnostic
+          path: |
+            Mu-Silicium/Build/**/FV/*.fd
+            Mu-Silicium/Build/**/FV/FVMAIN.Fv.txt
+            Mu-Silicium/Build/**/FV/FVMAIN.Fv.map
           if-no-files-found: error
           retention-days: 14

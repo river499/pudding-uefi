@@ -26,12 +26,11 @@
   USE_CUSTOM_DISPLAY_DRIVER      = 0
 
   #
-  # 0 = SM8550-AB
-  # 1 = SM8550-AC
+  # Eight-core SM8850, two clusters. KaanapaliPkg supplies both GIC bases.
   #
-  SOC_TYPE                       = 0   # 8-core SM8850-AC (myron default); if getvar shows -1-AD use 2
+  SOC_TYPE                       = 0
 
-!include KailuaPkg/KailuaPkg.dsc.inc
+!include KaanapaliPkg/KaanapaliPkg.dsc.inc
 
 [PcdsFixedAtBuild]
   #
@@ -101,17 +100,3 @@
 
 [LibraryClasses]
   UniXNULib|UniXNUPkg/Library/UniXNULib/UniXNULib.inf
-
-#
-# SM8850 (canoe) overrides: the inherited KailuaPkg include carries SM8550
-# values. GIC bases measured on the live pudding device tree:
-#   /proc/device-tree/soc/interrupt-controller@17000000  reg 0x17000000 + 0x10000
-#                             ...@17000000/... reg 0x17080000 + 0x200000
-# (opd2511 CanoePkg independently records the same 0x17000000 / 0x17080000.)
-# Packaged GIC at 0x17100000 hangs the firmware right after BootShim.
-#
-[PcdsFixedAtBuild]
-  gArmTokenSpaceGuid.PcdGicDistributorBase|0x17000000
-  gArmTokenSpaceGuid.PcdGicRedistributorsBase|0x17080000
-  gArmPlatformTokenSpaceGuid.PcdCoreCount|8
-  gArmPlatformTokenSpaceGuid.PcdClusterCount|2
